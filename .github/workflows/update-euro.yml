@@ -20,11 +20,17 @@ jobs:
 
           echo "📥 Descargando tasa Euro BCV..."
 
-          curl -L \
-            -H "User-Agent: Mozilla/5.0" \
-            -sS \
-            https://ve.dolarapi.com/v1/euros/oficial \
-            -o data/euro.tmp.json
+          # 1) Tasa directa del BCV vía el endpoint de Veny (lee bcv.org.ve)
+          if curl -fsS --max-time 30 https://mi-app-finanzas-bcv.vercel.app/api/bcv-rate -o data/live.json \
+             && jq -e '.eur > 0' data/live.json >/dev/null; then
+            jq '{moneda: "EUR", fuente: "oficial", nombre: "Euro", compra: null, venta: null, promedio: .eur, fechaActualizacion: .fechaValor}' data/live.json > data/euro.tmp.json
+            echo "Fuente: BCV ($(jq -r .source data/live.json))"
+          else
+            # 2) Respaldo: dolarapi
+            curl -L -H "User-Agent: Mozilla/5.0" -sS https://ve.dolarapi.com/v1/euros/oficial -o data/euro.tmp.json
+            echo "Fuente: dolarapi (respaldo)"
+          fi
+          rm -f data/live.json
 
           echo "Contenido descargado:"
           cat data/euro.tmp.json
@@ -44,4 +50,5 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/euro.json
           git diff --staged --quiet || git commit -m "chore: update euro.json"
+          git pull --rebase origin main || true
           git push
